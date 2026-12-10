@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import { LIBS, EVENT_LIBS } from './utils.js';
+import { LIBS, EVENT_LIBS, restoreSectionMetadata } from './utils.js';
 
 const E_CONFIG = { cmsType: 'DA' };
 const EVENT_BLOCKS_OVERRIDE = [
@@ -37,6 +37,8 @@ const [{
 ]);
 
 function decorateArea(area = document) {
+  restoreSectionMetadata(area);
+
   const eagerLoad = (parent, selector) => {
     const img = parent.querySelector(selector);
     img?.removeAttribute('loading');
