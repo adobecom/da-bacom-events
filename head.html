@@ -1,5 +1,187 @@
-<!-- Modifying this file will impact your performance -->
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="head-loaded" content="false"/>
+<link rel="preload" href="/styles/styles.css" as="style"/>
+<script>
+  const libs = (() => {
+    const { hostname, search } = window.location;
+    if (!['.aem.', '.hlx.', '.stage.', 'local'].some((i) => hostname.includes(i))) return '/libs';
+    const branch = new URLSearchParams(search).get('milolibs') || 'main';
+    if (!/^[a-zA-Z0-9_-]+$/.test(branch)) throw new Error('Invalid branch name.');
+    if (branch === 'local') return 'http://localhost:6456/libs';
+    if (branch === 'main' && hostname.includes('.stage.')) return '/libs';
+    return branch.includes('--') ? `https://${branch}.aem.live/libs` : `https://${branch}--milo--adobecom.aem.live/libs`;
+  })();
+
+  const flagMeta = document.querySelector('meta[name="head-loaded"]');
+  const headAlreadyLoaded = flagMeta.content === 'true';
+
+  if (!headAlreadyLoaded) {
+    const miloStyles = document.createElement('link');
+    const miloUtils = document.createElement('link');
+    const miloDecorate = document.createElement('link');
+
+    miloStyles.setAttribute('as', 'style');
+    miloStyles.setAttribute('href', `${libs}/styles/styles.css`);
+
+    [miloUtils, miloDecorate].forEach((tag) => {
+      tag.setAttribute('crossorigin', 'true');
+      tag.setAttribute('as', 'script');
+    })
+
+    miloUtils.setAttribute('href', `${libs}/utils/utils.js`);
+    miloDecorate.setAttribute('href', `${libs}/utils/decorate.js`);
+
+    [miloStyles, miloUtils, miloDecorate].forEach((tag) => tag.setAttribute('rel', 'preload'));
+    document.head.append(miloStyles, miloUtils, miloDecorate); 
+  }
+
+  const LOCALES = ['ae_ar', 'ae_en', 'africa', 'ar', 'ara', 'at', 'au', 'be_en', 'be_fr', 'be_nl', 'bg', 'br', 'ca_fr', 'ca', 'ch_de', 'ch_fr', 'ch_it', 'cl', 'cn', 'co', 'cr', 'cy_en', 'cz', 'de', 'dk', 'ec', 'ee', 'eg_ar', 'eg_en', 'el', 'es', 'fi', 'fr', 'gr_el', 'gr_en', 'gt', 'hk_en', 'hk_zh', 'hu', 'id_en', 'id_id', 'ie', 'il_en', 'il_he', 'in_hi', 'in', 'it', 'jp', 'kr', 'kw_ar', 'kw_en', 'la', 'langstore', 'lt', 'lu_de', 'lu_en', 'lu_fr', 'lv', 'mena_ar', 'mena_en', 'mt', 'mx', 'my_en', 'my_ms', 'ng', 'nl', 'no', 'nz', 'pe', 'ph_en', 'ph_fil', 'pl', 'pr', 'pt', 'qa_ar', 'qa_en', 'ro', 'ru', 'sa_ar', 'sa_en', 'se', 'sg', 'si', 'sk', 'th_en', 'th_th', 'tr', 'tw', 'ua', 'uk', 'vn_en', 'vn_vi', 'za'];
+
+  if (!headAlreadyLoaded) {
+    (async () => {
+      // --- hreflang config (change these two lines per property) ---
+      const HREFLANG_ORIGIN = 'https://business.adobe.com';
+      const HREFLANG_TEMPLATE = '/{locale}/sitemap.xml';
+      // ------------------------------------------------------------
+      const HREFLANG_CACHE_PREFIX = 'hreflang-';
+      const HREFLANG_TIMEOUT_MS = 5000;
+
+      function buildHreflangEntries(xmlDoc) {
+        return [...xmlDoc.querySelectorAll('url')].flatMap((urlEl) => {
+          const loc = urlEl.querySelector('loc')?.textContent;
+          if (!loc) return [];
+          const links = [...urlEl.querySelectorAll('link[rel="alternate"]')]
+            .map((el) => ({ hreflang: el.getAttribute('hreflang'), href: el.getAttribute('href') }))
+            .filter((l) => l.hreflang && l.href);
+          return [{ loc, links }];
+        });
+      }
+
+      function getCachedEntries(cacheKey) {
+        try {
+          const cached = JSON.parse(sessionStorage.getItem(cacheKey));
+          return Array.isArray(cached) ? cached : null;
+        } catch { return null; }
+      }
+
+      function setCachedEntries(cacheKey, entries) {
+        try {
+          Object.keys(sessionStorage)
+            .filter((k) => k.startsWith(HREFLANG_CACHE_PREFIX) && k !== cacheKey)
+            .forEach((k) => sessionStorage.removeItem(k));
+          sessionStorage.setItem(cacheKey, JSON.stringify(entries));
+        } catch {
+          window.lana?.log('hreflang: sessionStorage quota exceeded', { tags: 'hreflang', severity: 'warning' });
+        }
+      }
+
+      async function fetchSitemapEntries(sitemapUrl) {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), HREFLANG_TIMEOUT_MS);
+        try {
+          const res = await fetch(sitemapUrl, { signal: ctrl.signal });
+          if (!res.ok) {
+            window.lana?.log(`hreflang: fetch failed (${res.status}) ${sitemapUrl}`, { tags: 'hreflang', severity: 'error' });
+            return null;
+          }
+          const xmlDoc = new DOMParser().parseFromString(await res.text(), 'text/xml');
+          if (xmlDoc.querySelector('parsererror')) {
+            window.lana?.log(`hreflang: parse failed ${sitemapUrl}`, { tags: 'hreflang', severity: 'error' });
+            return null;
+          }
+          return buildHreflangEntries(xmlDoc);
+        } catch (e) {
+          const msg = e.name === 'AbortError'
+            ? `hreflang: timeout fetching ${sitemapUrl}`
+            : `hreflang: error fetching ${sitemapUrl} - ${e.message}`;
+          window.lana?.log(msg, { tags: 'hreflang', severity: 'error' });
+          return null;
+        } finally {
+          clearTimeout(tid);
+        }
+      }
+
+      function getSitemapPath(localeMatch) {
+        if (!HREFLANG_TEMPLATE.includes('{locale}')) {
+          window.lana?.log(`hreflang: HREFLANG_TEMPLATE missing {locale} placeholder: ${HREFLANG_TEMPLATE}`, { tags: 'hreflang', severity: 'error' });
+          return HREFLANG_TEMPLATE;
+        }
+        return localeMatch
+          ? HREFLANG_TEMPLATE.replace('{locale}', localeMatch)
+          : HREFLANG_TEMPLATE.replace(/\/?{locale}/, '');
+      }
+
+      // Exact pathname wins; otherwise first sitemap-order entry differing only by terminal .html / trailing slash.
+      function findHreflangLinks(entries, pathname) {
+        const normalizePath = (path) => path.replace(/\/$/, '').replace(/\.html$/, '');
+        const isHreflangOrigin = (loc) => {
+          try { return new URL(loc).origin === HREFLANG_ORIGIN; } catch { return false; }
+        };
+        const targetPath = normalizePath(pathname);
+        let normalizedMatch = null;
+
+        for (const entry of entries) {
+          if (!isHreflangOrigin(entry.loc)) continue;
+          const locPath = entry.loc.slice(HREFLANG_ORIGIN.length) || '/';
+          if (!locPath.startsWith('/')) continue;
+          if (locPath === pathname) return entry.links;
+          if (!normalizedMatch && normalizePath(locPath) === targetPath) normalizedMatch = entry;
+        }
+        return normalizedMatch?.links;
+      }
+
+      function injectHreflangLinks(links) {
+        const titleEl = document.head.querySelector('title');
+        if (!titleEl) return;
+        titleEl.after(...links.map(({ hreflang, href }) => {
+          const el = document.createElement('link');
+          el.setAttribute('rel', 'alternate');
+          el.setAttribute('hreflang', hreflang);
+          el.setAttribute('href', href);
+          return el;
+        }));
+      }
+
+      const uaMeta = document.querySelector('meta[name="hreflinksuseragents"]');
+      if (!uaMeta?.content) return;
+      if (!uaMeta.content.split(',').some((a) => navigator.userAgent.includes(a.trim()))) return;
+
+      const { pathname } = window.location;
+      const localeMatch = LOCALES.find((l) => pathname.startsWith(`/${l}/`));
+      const sitemapPath = getSitemapPath(localeMatch);
+      const sitemapUrl = `${window.location.origin}${sitemapPath}`;
+      const cacheKey = `${HREFLANG_CACHE_PREFIX}v2-${sitemapPath}`;
+
+      let entries = getCachedEntries(cacheKey);
+      if (!entries) {
+        entries = await fetchSitemapEntries(sitemapUrl);
+        if (!entries) return;
+        setCachedEntries(cacheKey, entries);
+      }
+
+      const links = findHreflangLinks(entries, pathname);
+      if (links?.length) injectHreflangLinks(links);
+    })();
+  }
+
+  const sheetSchema = document.querySelector('[type="application/ld+json"]');
+
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": 'Adobe for Business', 
+    "url": window.location.href 
+  }
+
+  if (!headAlreadyLoaded) {
+    const jsonLD = document.createElement('script');
+    jsonLD.setAttribute('type', 'application/ld+json');
+    jsonLD.innerText = JSON.stringify(schema);
+    sheetSchema ? sheetSchema.after(jsonLD) : document.head.append(jsonLD);
+  }
+
+  flagMeta.content = 'true';
+</script>
 <script src="/scripts/fallback.js" nomodule></script>
 <script src="/scripts/scripts.js" type="module"></script>
 <style>body { display: none; }</style>
