@@ -36,7 +36,7 @@ const [{
   import(`${EVENT_LIBS}/libs.js`),
 ]);
 
-export default function decorateArea(area = document) {
+function decorateArea(area = document) {
   const eagerLoad = (parent, selector) => {
     const img = parent.querySelector(selector);
     img?.removeAttribute('loading');
@@ -255,7 +255,7 @@ decorateArea();
   });
 }());
 
-async function loadPage() {
+export default async function loadPage() {
   await loadLana({
     clientId: 'bacom',
     tags: 'bacom',
