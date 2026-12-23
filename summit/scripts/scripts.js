@@ -22,6 +22,8 @@ const [{
   setConfig,
   loadLana,
   loadIms,
+  getConfig,
+  getLocale,
 }, {
   setEventConfig,
   decorateEvent,
@@ -62,7 +64,23 @@ function decorateArea(area = document) {
   decorateEvent(area);
 }
 
+// Top-level pages (e.g. /summit) get images as ./media_..., which resolve to the domain root.
+// Prefix them with the content root so they load from /summit/media_... like deeper pages do.
+function replaceDotMedia(area = document) {
+  const { prefix } = getLocale(getConfig().locales);
+  const pathSeg = new URL(window.location).pathname.split('/').length;
+  if ((prefix === '' && pathSeg >= 3) || (prefix !== '' && pathSeg >= 4)) return;
+  const resetAttributeBase = (tag, attr) => {
+    area.querySelectorAll(`${tag}[${attr}^="./media_"]`).forEach((el) => {
+      el[attr] = new URL(`${getConfig().contentRoot}${el.getAttribute(attr).substring(1)}`, window.location).href;
+    });
+  };
+  resetAttributeBase('img', 'src');
+  resetAttributeBase('source', 'srcset');
+}
+
 const CODE_ROOT = '/summit';
+const CONTENT_ROOT = '/summit';
 const STYLES = `${CODE_ROOT}/styles/styles.css`;
 
 const IS_C2 = getMetadata('foundation') === 'c2';
@@ -70,6 +88,7 @@ const IS_C2 = getMetadata('foundation') === 'c2';
 // Add any config options.
 const CONFIG = {
   codeRoot: CODE_ROOT,
+  contentRoot: CONTENT_ROOT,
   imsClientId: 'bacom',
   imsScope: 'AdobeID,openid,gnav,pps.read,firefly_api,additional_info.roles,read_organizations,account_cluster.read',
   uniqueSiteId: 'da-bacom-events',
@@ -232,6 +251,8 @@ setEventConfig(E_CONFIG, MILO_CONFIG);
 
 // loadIms() memoizes internally, so downstream MEP/GNAV/martech calls reuse this promise.
 loadIms().catch(() => {});
+
+replaceDotMedia(document);
 
 // Decorate the page with site specific needs.
 decorateArea();
