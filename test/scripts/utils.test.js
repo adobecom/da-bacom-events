@@ -1,5 +1,5 @@
 import { expect } from '@esm-bundle/chai';
-import { setLibs, setEventLibs } from '../../scripts/utils.js';
+import { setLibs, setEventLibs } from '../../summit/scripts/utils.js';
 
 describe('Milo libs', () => {
   it('Uses /libs on prod and ignores milolibs', () => {

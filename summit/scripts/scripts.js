@@ -62,13 +62,14 @@ function decorateArea(area = document) {
   decorateEvent(area);
 }
 
-// Add project-wide style path here.
-const STYLES = '/styles/styles.css';
+const CODE_ROOT = '/summit';
+const STYLES = `${CODE_ROOT}/styles/styles.css`;
 
 const IS_C2 = getMetadata('foundation') === 'c2';
 
 // Add any config options.
 const CONFIG = {
+  codeRoot: CODE_ROOT,
   imsClientId: 'bacom',
   imsScope: 'AdobeID,openid,gnav,pps.read,firefly_api,additional_info.roles,read_organizations,account_cluster.read',
   uniqueSiteId: 'da-bacom-events',
