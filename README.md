@@ -14,6 +14,8 @@ From your newly created project
 4. Start creating your content.
 
 ## Developing
+Summit site code lives under [`summit/`](./summit/). Keep `head.html` and `404.html` at the repository root; they load the Summit assets from `/summit`.
+
 1. Install the [Helix CLI](https://github.com/adobe/helix-cli): `sudo npm install -g @adobe/helix-cli`
 1. Run `hlx up` this repo's folder. (opens your browser at `http://localhost:3000`)
 1. Open this repo's folder in your favorite editor and start coding.
